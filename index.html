@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>今天你复制粘贴了吗</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #fff; --border: #e5e7eb; --border-strong: #d1d5db;
+  --text: #1f2937; --muted: #6b7280; --light: #9ca3af;
+  --primary: #2563eb; --primary-hover: #1d4ed8; --primary-light: #eff6ff;
+  --red: #dc2626; --red-light: #fef2f2;
+  --gray-light: #f3f4f6;
+  --radius: 12px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.app { max-width: 1160px; margin: 0 auto; padding: 24px 20px 60px; }
+header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font-family: var(--font); font-size: 13px; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); padding: 7px 13px; border-radius: 8px; transition: background .15s; white-space: nowrap; }
+button:hover { background: var(--gray-light); }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { background: var(--primary-hover); }
+button.danger { color: var(--red); border-color: #fecaca; }
+button.danger:hover { background: var(--red-light); }
+button.small { padding: 2px 8px; font-size: 12px; }
+button.icon { padding: 2px 7px; font-size: 15px; line-height: 1.2; }
+.muted { color: var(--muted); font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+.card-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.memo-card { padding: 12px 16px; }
+.memo-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.memo-title { font-size: 14px; font-weight: 600; }
+.memo-status { font-size: 12px; color: var(--muted); }
+.memo-area { width: 100%; min-height: 66px; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.6; }
+input, textarea { font-family: var(--font); font-size: 13px; color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; background: var(--surface); outline: none; }
+input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+textarea { width: 100%; min-height: 120px; resize: vertical; font-size: 13px; line-height: 1.7; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input[type="search"] { min-width: 220px; }
+#batchBox { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; }
+.sort-btn { padding: 0 3px; border: 0; background: transparent; color: var(--muted); font-size: 13px; vertical-align: middle; }
+.sort-btn:hover { color: var(--primary); background: transparent; }
+.sort-btn.active { color: var(--primary); font-weight: 600; }
+td.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.dc { text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+td.dc.today { color: var(--red); font-weight: 600; }
+td.dc.past { color: var(--light); }
+td.dc.st-lack { color: #c2410c; font-weight: 600; }
+td.dc.st-wait { color: var(--muted); }
+.cd-cell { font-variant-numeric: tabular-nums; }
+.cd-cell.pick { cursor: pointer; }
+.cd-cell.pick:hover { text-decoration: underline dotted; }
+.cd-cell.near { color: var(--red); font-weight: 600; }
+.cd-cell.st-ok { color: #15803d; font-weight: 600; }
+.cd-cell.st-lack { color: #c2410c; font-weight: 600; }
+.cd-cell.st-sold { color: var(--red); font-weight: 600; }
+.cd-cell.st-wait { color: var(--muted); font-weight: 600; }
+/* 开抢了：红底铺满整个单元格 + 闪烁，单独强调。闪烁只作用于背景层，避免影响弹出的状态菜单 */
+tr.row-live td.cd-holder { z-index: 5; }
+tr.row-live td.cd-holder::before { content: ''; position: absolute; inset: 0; background: var(--red); animation: cdPulse 1s ease-in-out infinite; pointer-events: none; }
+.cd-cell.live { position: relative; display: block; width: 100%; text-align: center; color: #fff; background: transparent; font-weight: 700; padding: 0; }
+tr.row-ok td { background: #f0fdf4; }
+tr.row-lack td { background: #fff7ed; }
+tr.row-sold td { background: #fef2f2; }
+tr.row-wait td { background: #f7f8fa; }
+tr.row-live td { background: #fef2f2; }
+tr.row-live td.name { font-weight: 600; color: var(--red); }
+@keyframes cdPulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+.status-picker { position: absolute; z-index: 30; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 7px; width: 208px; display: flex; flex-wrap: wrap; gap: 5px; top: calc(100% - 4px); left: 50%; transform: translateX(-50%); }
+.status-picker button { padding: 3px 8px; font-size: 12px; }
+.status-picker button.clear { color: var(--muted); }
+td.cd-holder { position: relative; }
+td.copy-td { white-space: nowrap; }
+.copy-text { display: inline; cursor: text; font-size: 12px; border-bottom: 1px dashed transparent; }
+.copy-text:hover { border-bottom-color: var(--border-strong); }
+.copy-text.ph { color: var(--light); }
+.copy-edit { width: 100%; font-size: 12px; padding: 3px 6px; }
+td.todo-td { white-space: nowrap; }
+.todo-text { display: inline; cursor: text; font-size: 12px; border-bottom: 1px dashed transparent; }
+.todo-text:hover { border-bottom-color: var(--border-strong); }
+.todo-text.ph { color: var(--light); }
+.todo-edit { width: 100%; font-size: 12px; padding: 3px 6px; }
+td.name { cursor: pointer; }
+td.name:hover { color: var(--primary); text-decoration: underline; }
+tr.row-live td.name:hover { color: var(--red); }
+.filter-wrap { position: relative; }
+.filter-menu { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px; min-width: 176px; }
+.filter-menu.show { display: block; }
+.filter-menu button { display: block; width: 100%; text-align: left; border: 0; padding: 6px 10px; border-radius: 6px; }
+.filter-menu button:hover { background: var(--gray-light); }
+.filter-menu button.active { color: var(--primary); background: var(--primary-light); font-weight: 600; }
+.todo-filter-pop { min-width: 290px; padding: 8px; }
+.todo-row2 { display: flex; gap: 6px; margin-bottom: 6px; }
+.todo-row1 input { width: 100%; box-sizing: border-box; font-size: 12px; padding: 6px 8px; }
+.todo-row2 button { flex: 1; font-size: 12px; padding: 5px 6px; white-space: nowrap; }
+.todo-row2 button.active { color: var(--primary); background: var(--primary-light); border-color: var(--primary); font-weight: 600; }
+.precise-wrap { position: relative; }
+.precise-panel { display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 45; width: 600px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 12px; }
+.precise-panel.show { display: block; }
+#preciseSearch { width: 100%; margin-bottom: 10px; }
+.precise-cols { display: flex; gap: 12px; }
+.precise-left, .precise-right { flex: 1; min-width: 0; }
+.precise-label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.precise-label button { padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 12px; }
+.precise-list, .precise-selected { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
+.precise-list label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; overflow: hidden; }
+.precise-list label:hover { background: var(--gray-light); }
+.precise-list input { accent-color: var(--primary); flex: none; }
+.precise-list label span, .precise-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.precise-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px; border-radius: 6px; font-size: 12px; }
+.precise-item:hover { background: var(--gray-light); }
+.precise-item button { padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; }
+.precise-empty { color: var(--light); font-size: 12px; padding: 10px; text-align: center; }
+.empty { text-align: center; color: var(--light); padding: 36px 12px; font-size: 13px; }
+
+.mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 50; align-items: center; justify-content: center; padding: 20px; }
+.mask.show { display: flex; }
+.modal { background: var(--surface); border-radius: 14px; width: 100%; max-width: 680px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.18); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-body { padding: 16px 20px; overflow-y: auto; }
+.modal-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border); }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+.field input { width: 100%; }
+.rec { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #fcfcfd; }
+.rec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.rec-head b { font-size: 13px; font-weight: 600; }
+.rec-grid { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; }
+.rec-grid input { width: 100%; }
+.quick { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.quick span { font-size: 11px; color: var(--light); margin-right: 2px; }
+.quick button { padding: 1px 7px; font-size: 11px; color: var(--primary); border-color: #bfdbfe; background: var(--primary-light); }
+.quick button:hover { background: #dbeafe; }
+.rec .copy-field { margin-top: 10px; }
+#btnAddRec { width: 100%; border-style: dashed; color: var(--primary); border-color: #bfdbfe; }
+
+.toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(12px); background: #1f2937; color: #fff; padding: 9px 18px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 100; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>今天你复制粘贴了吗</h1>
+    <div class="header-actions">
+      <button class="primary" id="btnSaveFile">保存数据到文件</button>
+      <button id="btnExport">导出备份</button>
+      <button id="btnImport">导入备份</button>
+      <input type="file" id="fileImport" accept=".json" hidden>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="搜索活动名称">
+      <div class="filter-wrap">
+        <button id="btnFilter">状态：全部 ▾</button>
+        <div class="filter-menu" id="filterMenu"></div>
+        <div class="filter-menu todo-filter-pop" id="todoFilterPop">
+          <div class="todo-row2">
+            <button type="button" id="todoEmptyBtn">筛空</button>
+            <button type="button" id="todoModeIn" class="active">包含</button>
+            <button type="button" id="todoModeOut">不包含</button>
+          </div>
+          <div class="todo-row1"><input type="text" id="todoFilterInput" placeholder="输入文字，如：改时间"></div>
+        </div>
+      </div>
+      <div class="precise-wrap">
+        <button id="btnPrecise">匹配</button>
+        <div class="precise-panel" id="precisePanel">
+          <input type="text" id="preciseSearch" placeholder="搜索活动名，多个逗号隔开">
+          <div class="precise-cols">
+            <div class="precise-left">
+              <div class="precise-label"><span>活动列表</span></div>
+              <div class="precise-list" id="preciseList"></div>
+            </div>
+            <div class="precise-right">
+              <div class="precise-label"><span id="preciseCount">已选 0 个</span><button type="button" id="preciseClear">清除</button></div>
+              <div class="precise-selected" id="preciseSelected"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="primary" id="btnAdd">新增活动</button>
+      <button id="btnBatchToggle">批量录入</button>
+      <span class="muted" id="count"></span>
+    </div>
+    <div id="batchBox" style="display:none">
+      <textarea id="batchText" placeholder="一行一条：活动名 + 空格 + 开票信息（如 12.3 13:00开售），也可只填活动名"></textarea>
+      <div class="muted" style="margin-top:6px">带开票信息会自动拆开识别；重复导入会把之前整行粘错的数据一并修复</div>
+      <div class="toolbar" style="margin-top:8px">
+        <button class="primary" id="btnBatchSave">保存到库</button>
+        <button id="btnBatchClear">清空</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card memo-card">
+    <div class="memo-head">
+      <span class="memo-title">一个便签</span>
+      <span class="memo-status" id="memoStatus">自动保存</span>
+    </div>
+    <textarea class="memo-area" id="memoText" placeholder="随手记点什么，自动保存…"></textarea>
+  </div>
+
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:24%">活动名称</th>
+          <th style="width:10%;text-align:center">日期 <button type="button" id="btnSortDate" class="sort-btn" title="按日期排序">↕</button></th>
+          <th style="width:10%;text-align:center">时间</th>
+          <th style="width:10%;text-align:center">剩余天数</th>
+          <th style="width:16%;text-align:center">状态</th>
+          <th style="width:15%">总结</th>
+          <th style="width:15%">To-do</th>
+        </tr></thead>
+        <tbody id="actBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalTitle">编辑活动</h3><button class="icon" id="btnClose" title="关闭">×</button></div>
+    <div class="modal-body">
+      <div class="field"><label>活动名称</label><input id="f_name"></div>
+      <div class="field recognize"><label>识别开票信息</label><input id="f_recognize" placeholder="如 12.3 13:00开售"></div>
+      <div id="recList"></div>
+      <button id="btnAddRec">+ 添加一条开票记录</button>
+    </div>
+    <div class="modal-foot">
+      <button class="danger" id="btnModalDel" style="margin-right:auto">删除活动</button>
+      <button class="primary" id="btnSave">保存</button>
+      <button id="btnCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 数据快照：保存数据到文件时会填充这里，打开该文件时优先读取 -->
+<script type="application/json" id="embeddedData">null</script>
+
+<script>
+var STORAGE_KEY = 'ticket-info-hub-v1';
+var SNAPSHOT_KEY = 'ticket-info-hub-v1-snapshot'; // 记录已读过的内嵌快照，避免本地修改被旧快照反复覆盖
+var QUICK_WORDS = ['还有余票', '缺票登记', '暂未开售'];
+// 旧状态词归一化映射：只保留上面三个状态
+var STATUS_ALIAS = {
+  '还有余票': '还有余票', '有余票': '还有余票', '可预定': '还有余票', '有票': '还有余票',
+  '缺票登记': '缺票登记', '已售罄': '缺票登记', '售罄': '缺票登记', '缺票': '缺票登记',
+  '暂未开售': '暂未开售', '未开售': '暂未开售', '未预售': '暂未开售'
+};
+function normStatus(s) {
+  s = String(s || '').trim();
+  if (!s) return '';
+  if (STATUS_ALIAS[s]) return STATUS_ALIAS[s];
+  var keys = Object.keys(STATUS_ALIAS).sort(function (a, b) { return b.length - a.length; });
+  var best = '', pos = Infinity;
+  keys.forEach(function (k) {
+    var p = s.indexOf(k);
+    if (p >= 0 && p < pos) { pos = p; best = STATUS_ALIAS[k]; }
+  });
+  return best || s;
+}
+var state = { activities: [], memo: '' };
+var curId = null, tempRecs = [], toastTimer = null, filterStatus = '';
+var todoFilterText = '', todoEmptyOnly = false, todoExclude = false;
+var selectedNames = [], sortDir = 0; // 0=不排序 1=升序 -1=降序
+
+function uid() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
+}
+function normLabel(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return '';
+  var m = s.match(/(?:(\d{4})[-/.年]\s*)?(\d{1,2})[-/.月]\s*(\d{1,2})/);
+  return m ? Number(m[2]) + '.' + Number(m[3]) : s;
+}
+function toDateInput(md) {
+  var m = String(md || '').match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+  if (!m) return '';
+  var y = new Date().getFullYear();
+  return y + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0');
+}
+function fromDateInput(iso) {
+  var m = String(iso || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  return m ? Number(m[2]) + '.' + Number(m[3]) : '';
+}
+// 批量行：拆出「活动名 + 开票信息」。只在空格后的片段确实像开票信息时才拆，避免误伤含空格的活动名
+function splitBatchLine(line) {
+  var s = String(line || '').trim();
+  if (!s) return { name: '', info: '' };
+  var m = s.match(/^(.*?)\s+(.+)$/);
+  if (!m) return { name: s, info: '' };
+  var name = m[1].trim(), info = m[2].trim();
+  var looksInfo = /\d{1,2}\s*[-/.月]\s*\d{1,2}/.test(info) || /\d{1,2}\s*:\s*\d{2}/.test(info) ||
+    Object.keys(STATUS_ALIAS).some(function (w) { return info.indexOf(w) >= 0; }) || /开售|开票/.test(info);
+  return looksInfo ? { name: name, info: info } : { name: s, info: '' };
+}
+function parseRecognize(text) {
+  var s = String(text || '').trim();
+  if (!s) return null;
+  var d = '', t = '';
+  var dm = s.match(/(?:(\d{4})[-/.年])?\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?/);
+  if (dm) d = Number(dm[2]) + '.' + Number(dm[3]);
+  var tm = s.match(/(\d{1,2})\s*:\s*(\d{2})/);
+  if (tm) t = String(tm[1]).padStart(2, '0') + ':' + tm[2];
+  // 识别文本里的售卖状态词（开售/开票不算状态），统一归一化为三种标准状态
+  var found = [];
+  Object.keys(STATUS_ALIAS).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) {
+    if (s.indexOf(w) >= 0) {
+      var std = STATUS_ALIAS[w];
+      if (found.indexOf(std) < 0) found.push(std);
+    }
+  });
+  return { date: d, time: t, status: found.join(' '), copy: s };
+}
+// 日期列正式显示：26年12月4日（年份同 daysLeft 的跨年规则）
+function formalDate(md) {
+  var m = String(md || '').match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+  if (!m) return '';
+  var mo = Number(m[1]), d = Number(m[2]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  var now = new Date(), y = now.getFullYear();
+  var today = new Date(y, now.getMonth(), now.getDate());
+  var target = new Date(y, mo - 1, d);
+  if (Math.round((target - today) / 86400000) < -180) y += 1;
+  return String(y).slice(-2) + '年' + mo + '月' + d + '日';
+}
+// 第几次开售的写法：1=开售，2=二开，3=三开……
+function saleWord(n) {
+  var i = Math.max(1, Number(n) || 1);
+  if (i === 1) return '开售';
+  var digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  var cn = '';
+  if (i < 10) cn = digits[i];
+  else if (i === 10) cn = '十';
+  else if (i < 20) cn = '十' + digits[i % 10];
+  else cn = digits[Math.floor(i / 10)] + '十' + (i % 10 ? digits[i % 10] : '');
+  return cn + '开';
+}
+// 总结：三种标准状态直接用状态词；否则按「日期 时间 + 第几次开售」拼（第2次起用「二开」等）
+function genSummary(date, time, status, nth) {
+  var d = String(date || '').trim(), t = String(time || '').trim(), s = String(status || '').trim();
+  if (QUICK_WORDS.indexOf(s) >= 0) return s;
+  var w = saleWord(nth);
+  if (d && t) return d + ' ' + t + w;
+  if (d) return d + w;
+  if (t) return t + w;
+  return '';
+}
+// 保留旧名以兼容别处调用，统一走新生成逻辑
+function genCopy(date, time, status, nth) { return genSummary(date, time, status, nth); }
+function daysLeft(md) {
+  var m = String(md || '').match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+  if (!m) return null;
+  var mo = Number(m[1]), d = Number(m[2]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  var now = new Date();
+  var y = now.getFullYear();
+  var today = new Date(y, now.getMonth(), now.getDate());
+  var target = new Date(y, mo - 1, d);
+  var diff = Math.round((target - today) / 86400000);
+  // 已过则看明年（如 12 月填 1 月的开票日）
+  if (diff < -180) {
+    target = new Date(y + 1, mo - 1, d);
+    diff = Math.round((target - today) / 86400000);
+  }
+  if (diff < 0) return { text: '已过', cls: 'past' };
+  return { text: diff === 0 ? '今天' : diff + '天', cls: diff <= 3 ? 'today' : 'past' };
+}
+// 开票时刻的时间戳（日期 + 时间）；只有两样都填了才算。跨年规则同 daysLeft
+function targetTs(date, time) {
+  var m = String(date || '').match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+  var tm = String(time || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || !tm) return null;
+  var mo = Number(m[1]), d = Number(m[2]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  var hh = Number(tm[1]), mm = Number(tm[2]);
+  if (hh > 23 || mm > 59) return null;
+  var now = new Date(), y = now.getFullYear();
+  var target = new Date(y, mo - 1, d, hh, mm, 0);
+  if ((target - now) / 86400000 < -180) target = new Date(y + 1, mo - 1, d, hh, mm, 0);
+  return target.getTime();
+}
+function fmtCountdown(ts) {
+  var diff = ts - Date.now();
+  // 进入最后 1 分钟才切到「开抢了」红底闪烁状态
+  if (diff <= 60 * 1000) return { text: '开抢了', cls: 'live', row: true };
+  var s = Math.floor(diff / 1000);
+  var days = Math.floor(s / 86400); s -= days * 86400;
+  var hh = Math.floor(s / 3600); s -= hh * 3600;
+  var mm = Math.floor(s / 60); var ss = s - mm * 60;
+  var p2 = function (n) { return String(n).padStart(2, '0'); };
+  var text = (days ? days + '天 ' : '') + p2(hh) + ':' + p2(mm) + ':' + p2(ss);
+  return { text: text, cls: diff < 3600000 ? 'near' : '', row: false };
+}
+// 每秒刷新倒计时单元格，不重绘整表，避免打断编辑
+function tickCountdown() {
+  var cells = document.querySelectorAll('#actBody .cd-cell[data-ts]');
+  if (!cells.length) return;
+  Array.prototype.forEach.call(cells, function (c) {
+    var ts = Number(c.getAttribute('data-ts'));
+    if (!ts) return;
+    var v = fmtCountdown(ts);
+    if (c.textContent !== v.text) c.textContent = v.text;
+    c.className = 'cd-cell dc cd pick' + (v.cls ? ' ' + v.cls : '');
+    var tr = c.closest('tr');
+    if (tr) { if (v.row) tr.classList.add('row-live'); else tr.classList.remove('row-live'); }
+  });
+}
+
+function emptyRec() { return { id: uid(), date: '', time: '', status: '', copy: '', created: Date.now() }; }
+function latestRec(act) { return act && act.records && act.records.length ? act.records[act.records.length - 1] : null; }
+// 日期排序键：M.D → 月*100+日；无日期返回 0，排序时恒排最后
+function dateNum(md) {
+  var m = String(md || '').match(/^(\d{1,2})[.\/-](\d{1,2})$/);
+  return m ? Number(m[1]) * 100 + Number(m[2]) : 0;
+}
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ activities: state.activities, memo: state.memo })); }
+  catch (e) { toast('本地存储不可用，请用「保存数据到文件」备份'); }
+}
+function load() {
+  // 内嵌快照跟着文件走；但用户之后在本机的修改应优先，不能被旧快照反复覆盖
+  var embedded = null;
+  try {
+    var el = document.getElementById('embeddedData');
+    var txt = el ? el.textContent.trim() : '';
+    if (txt && txt !== 'null') embedded = txt;
+  } catch (e) {}
+  var stored = null, seen = null;
+  try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+  try { seen = localStorage.getItem(SNAPSHOT_KEY); } catch (e) {}
+  if (embedded) {
+    try { localStorage.setItem(SNAPSHOT_KEY, embedded); } catch (e) {}
+  }
+  // 快照没变过 → 用本地数据（保留修改）；新快照或首次打开 → 用快照
+  var raw = (embedded && seen !== embedded) ? embedded : (stored || embedded);
+  if (raw) {
+    try {
+      var o = JSON.parse(raw);
+      state.memo = String(o.memo || '');
+      state.activities = (o.activities || []).map(function (a) {
+        return {
+          id: a.id || uid(),
+          name: String(a.name || ''),
+          todo: String(a.todo || ''),
+          records: (a.records || []).map(function (r) {
+            return { id: r.id || uid(), date: normLabel(r.date), time: String(r.time || ''), status: String(r.status || ''), copy: String(r.copy || ''), created: r.created || Date.now() };
+          })
+        };
+      }).filter(function (a) { return a.name; });
+      return;
+    } catch (e) {}
+  }
+  // 从旧版数据迁移活动名
+  var legacy = null;
+  try { legacy = localStorage.getItem('ad-midtable-v2'); } catch (e) {}
+  if (legacy) {
+    try {
+      var old = JSON.parse(legacy);
+      var names = [];
+      (old.config || []).forEach(function (c) { if (c && c.name) names.push(String(c.name).trim()); });
+      ['xhs', 'pyq'].forEach(function (p) {
+        String((old.raw || {})[p] || '').split(/\r?\n/).forEach(function (l) { if (l.trim()) names.push(l.trim()); });
+      });
+      var seen = {};
+      names.forEach(function (n) {
+        if (n && !seen[n]) { seen[n] = 1; state.activities.push({ id: uid(), name: n, records: [] }); }
+      });
+    } catch (e) {}
+  }
+}
+
+function findAct(id) {
+  for (var i = 0; i < state.activities.length; i++) if (state.activities[i].id === id) return state.activities[i];
+  return null;
+}
+function renderAll() {
+  var kw = document.getElementById('search').value.trim().toLowerCase();
+  var rows = state.activities.filter(function (a) {
+    if (kw && a.name.toLowerCase().indexOf(kw) < 0) return false;
+    if (selectedNames.length && selectedNames.indexOf(a.name) < 0) return false;
+    if (!filterStatus) return true;
+    var rr = latestRec(a);
+    var st = rr ? normStatus(rr.status) : '';
+    if (filterStatus === '__countdown__') {
+      if (st) return false;
+      return rr ? !!targetTs(rr.date, rr.time) : false;
+    }
+    if (filterStatus === '__todo__') {
+      var td = String(a.todo || '').trim();
+      if (todoEmptyOnly) return !td;
+      if (!todoFilterText) return true;
+      var hit = td.toLowerCase().indexOf(todoFilterText.toLowerCase()) >= 0;
+      return todoExclude ? !hit : hit;
+    }
+    return st === filterStatus;
+  });
+  if (sortDir) {
+    rows.sort(function (x, y) {
+      var rx = latestRec(x), ry = latestRec(y);
+      var nx = dateNum(rx ? rx.date : ''), ny = dateNum(ry ? ry.date : '');
+      if (!nx && !ny) return 0;
+      if (!nx) return 1;
+      if (!ny) return -1;
+      return sortDir === 1 ? nx - ny : ny - nx;
+    });
+  }
+  var filtered = !!kw || !!filterStatus || !!selectedNames.length;
+  document.getElementById('count').textContent = '共 ' + state.activities.length + ' 个活动' + (filtered ? '，匹配 ' + rows.length : '');
+  document.getElementById('actBody').innerHTML = rows.length ? rows.map(function (a) {
+    var r = latestRec(a);
+    var d = r ? r.date : '', t = r ? r.time : '';
+    var left = daysLeft(d);
+    var ts = targetTs(d, t);
+    var summary = r ? genSummary(r.date, r.time, r.status, (a.records || []).length) : '';
+    var st = r ? String(r.status || '').trim() : '';
+    var stCls = '', rowCls = '', cdText = '—', cdAttrs = '', cdCls = '';
+    if (st) {
+      // 有状态：统一显示在状态列，日期/时间列照常显示，不再互相占用
+      if (/缺票|售罄/.test(st)) { stCls = 'st-lack'; rowCls = 'row-lack'; }
+      else if (/暂未开售|未开售|未预售/.test(st)) { stCls = 'st-wait'; rowCls = 'row-wait'; }
+      else { stCls = 'st-ok'; rowCls = 'row-ok'; }
+      cdText = st; cdCls = stCls;
+    } else if (ts) {
+      var cd = fmtCountdown(ts);
+      cdText = cd.text; cdCls = cd.cls;
+      cdAttrs = ' data-ts="' + ts + '"';
+      if (cd.row) rowCls = 'row-live';
+    }
+    return '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + '>' +
+      '<td class="name" data-id="' + a.id + '" title="点击编辑">' + esc(a.name) + '</td>' +
+      '<td class="dc">' + (d ? esc(formalDate(d)) : '—') + '</td>' +
+      '<td class="dc">' + (t ? esc(t) : '—') + '</td>' +
+      '<td class="dc ' + (left ? left.cls : '') + '">' + (left ? left.text : '—') + '</td>' +
+      '<td class="dc cd-holder"><span class="cd-cell dc cd pick' + (cdCls ? ' ' + cdCls : '') + '"' + cdAttrs +
+        ' data-act="status" data-id="' + a.id + '" title="点击修改状态">' + esc(cdText) + '</span></td>' +
+      '<td class="copy-td"><span class="copy-text' + (summary ? '' : ' ph') + '" data-act="copysummary" title="点击复制">' + (summary ? esc(summary) : '—') + '</span></td>' +
+      '<td class="todo-td"><span class="todo-text' + (a.todo ? '' : ' ph') + '" data-act="todo" data-id="' + a.id + '" title="点击填写，回车保存">' + (a.todo ? esc(a.todo) : '—') + '</span></td>' +
+      '</tr>';
+  }).join('') : '<tr><td colspan="7"><div class="empty">' + (filtered ? '没有匹配的活动' : '还没有活动，先批量录入或新增') + '</div></td></tr>';
+}
+
+function renderRecs(recs) {
+  tempRecs = recs;
+  document.getElementById('recList').innerHTML = recs.map(function (r, i) {
+    return '<div class="rec" data-i="' + i + '">' +
+      '<div class="rec-head"><b>第 ' + (i + 1) + ' 次' + (i === recs.length - 1 ? '（最新）' : '') + '</b><button class="small danger" data-act="delrec" data-i="' + i + '">删除</button></div>' +
+      '<div class="rec-grid">' +
+        '<div class="field"><label>日期</label><input type="date" class="r-date" value="' + esc(toDateInput(r.date)) + '" data-orig="' + esc(r.date) + '"></div>' +
+        '<div class="field"><label>时间</label><input type="time" class="r-time" value="' + esc(r.time) + '"></div>' +
+        '<div class="field"><label>状态</label><input class="r-status" value="' + esc(r.status) + '" placeholder="还有余票"></div>' +
+      '</div>' +
+      '<div class="quick"><span>常用</span>' + QUICK_WORDS.map(function (w) { return '<button data-act="quick" data-i="' + i + '" data-word="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+      '<div class="field copy-field"><label>总结（自动生成，不可修改）</label><input class="r-copy" value="' + esc(genSummary(r.date, r.time, r.status, i + 1)) + '" readonly></div>' +
+      '</div>';
+  }).join('');
+}
+function collectRecs() {
+  var nodes = document.querySelectorAll('#recList .rec');
+  return Array.prototype.map.call(nodes, function (el, i) {
+    var old = tempRecs[i] || {};
+    var dateEl = el.querySelector('.r-date');
+    var dv = dateEl.value;
+    var d = dv ? fromDateInput(dv) : '';
+    if (d && dateEl.dataset.orig && dv === toDateInput(dateEl.dataset.orig)) d = dateEl.dataset.orig;
+    var t = el.querySelector('.r-time').value.trim();
+    var s = el.querySelector('.r-status').value.trim();
+    var c = el.querySelector('.r-copy').value.trim();
+    return { id: old.id || uid(), date: d, time: t, status: s, copy: c || genCopy(d, t, s, i + 1), created: old.created || Date.now() + i };
+  });
+}
+function openModal(id) {
+  curId = id;
+  var act = id ? findAct(id) : null;
+  document.getElementById('modalTitle').textContent = act ? '编辑 · ' + act.name : '新增活动';
+  document.getElementById('f_name').value = act ? act.name : '';
+  var recs = act ? act.records.slice() : [emptyRec()];
+  if (!recs.length) recs = [emptyRec()];
+  renderRecs(recs);
+  document.getElementById('btnModalDel').style.display = act ? '' : 'none';
+  document.getElementById('mask').classList.add('show');
+}
+function closeModal() { document.getElementById('mask').classList.remove('show'); curId = null; }
+document.getElementById('btnModalDel').addEventListener('click', function () {
+  if (!curId) return;
+  var a = findAct(curId);
+  if (!a) return;
+  if (!confirm('确定删除「' + a.name + '」及其全部开票记录吗？')) return;
+  state.activities = state.activities.filter(function (x) { return x.id !== curId; });
+  save(); closeModal(); renderAll(); toast('已删除');
+});
+
+function copyText(text, cb) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(cb, function () { fallbackCopy(text, cb); });
+  } else fallbackCopy(text, cb);
+}
+function fallbackCopy(text, cb) {
+  var ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); cb(); } catch (e) { toast('复制失败，请手动选择'); }
+  document.body.removeChild(ta);
+}
+
+// 点活动名称 → 进入编辑（含改名、删除）
+document.getElementById('actBody').addEventListener('click', function (e) {
+  var td = e.target.closest('td.name[data-id]');
+  if (td) openModal(td.getAttribute('data-id'));
+});
+// 点状态/倒计时格 → 弹出常用状态快捷选择，选中即存
+document.getElementById('actBody').addEventListener('click', function (e) {
+  var cell = e.target.closest('.cd-cell[data-act="status"]');
+  if (!cell) return;
+  var holder = cell.parentNode;
+  if (holder.querySelector('.status-picker')) return;
+  var a = findAct(cell.getAttribute('data-id'));
+  if (!a) return;
+  var pop = document.createElement('div');
+  pop.className = 'status-picker';
+  pop.innerHTML = QUICK_WORDS.map(function (w) {
+    return '<button type="button" data-w="' + esc(w) + '">' + esc(w) + '</button>';
+  }).join('') + '<button type="button" class="clear" data-w="">清除状态</button>';
+  holder.appendChild(pop);
+  var oldZ = holder.style.zIndex;
+  holder.style.zIndex = '20';
+  function closePop() {
+    if (pop.parentNode) pop.parentNode.removeChild(pop);
+    holder.style.zIndex = oldZ;
+    document.removeEventListener('mousedown', outside, true);
+  }
+  function outside(ev) { if (!pop.contains(ev.target) && ev.target !== cell) closePop(); }
+  setTimeout(function () { document.addEventListener('mousedown', outside, true); }, 0);
+  pop.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-w]');
+    if (!b) return;
+    var w = b.getAttribute('data-w');
+    var r = latestRec(a);
+    if (!r) { r = emptyRec(); a.records.push(r); }
+    r.status = w;
+    var nth = (a.records || []).length;
+    if (w) r.copy = genCopy(r.date, r.time, w, nth); else r.copy = genCopy(r.date, r.time, '', nth);
+    closePop(); save(); renderAll();
+    toast(w ? '状态已设为「' + w + '」' : '状态已清除');
+  });
+});
+
+// 总结列：不可编辑，点击复制
+document.getElementById('actBody').addEventListener('click', function (e) {
+  var span = e.target.closest('span[data-act="copysummary"]');
+  if (!span) return;
+  var text = span.textContent === '—' ? '' : span.textContent;
+  if (!text) { toast('没有可复制的内容'); return; }
+  copyText(text, function () { toast('已复制：' + text); });
+});
+
+// todo 列：点击编辑，回车/失焦保存，Esc 取消
+document.getElementById('actBody').addEventListener('click', function (e) {
+  var span = e.target.closest('span[data-act="todo"]');
+  if (!span) return;
+  var a = findAct(span.getAttribute('data-id'));
+  if (!a) return;
+  var input = document.createElement('input');
+  input.className = 'todo-edit';
+  input.value = a.todo || '';
+  input.placeholder = '填写 todo';
+  span.parentNode.replaceChild(input, span);
+  input.focus(); input.select();
+  var done = false;
+  function commit() {
+    if (done) return; done = true;
+    a.todo = input.value.trim();
+    save(); renderAll();
+  }
+  input.addEventListener('blur', commit);
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
+    else if (ev.key === 'Escape') { done = true; renderAll(); }
+  });
+});
+
+// 状态筛选：全部 / 三状态 / 倒计时（含开抢了）
+var FILTER_OPTIONS = [
+  { v: '', label: '全部' },
+  { v: '暂未开售', label: '暂未开售' },
+  { v: '缺票登记', label: '缺票登记' },
+  { v: '还有余票', label: '还有余票' },
+  { v: '__countdown__', label: '倒计时（含开抢了）' },
+  { v: '__todo__', label: 'To-do' }
+];
+function filterLabel() {
+  for (var i = 0; i < FILTER_OPTIONS.length; i++) if (FILTER_OPTIONS[i].v === filterStatus) return FILTER_OPTIONS[i].label;
+  return '全部';
+}
+function syncFilterMenu() {
+  var bs = document.querySelectorAll('#filterMenu button[data-v]');
+  Array.prototype.forEach.call(bs, function (b) {
+    b.classList.toggle('active', b.getAttribute('data-v') === filterStatus);
+  });
+}
+function refreshFilterBtn() {
+  var label;
+  if (filterStatus === '__todo__') {
+    label = 'To-do' + (todoEmptyOnly ? '（空）' : (todoFilterText ? '（' + (todoExclude ? '不含' : '') + todoFilterText + '）' : ''));
+  } else {
+    label = filterLabel();
+  }
+  document.getElementById('btnFilter').textContent = '状态：' + label + ' ▾';
+}
+document.getElementById('filterMenu').innerHTML = FILTER_OPTIONS.map(function (o) {
+  return '<button type="button" data-v="' + esc(o.v) + '">' + esc(o.label) + '</button>';
+}).join('');
+syncFilterMenu();
+document.getElementById('btnFilter').addEventListener('click', function (e) {
+  e.stopPropagation();
+  var open = !document.getElementById('filterMenu').classList.contains('show');
+  document.getElementById('filterMenu').classList.toggle('show', open);
+  if (!open) document.getElementById('todoFilterPop').classList.remove('show');
+});
+document.getElementById('filterMenu').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-v]');
+  if (!b) return;
+  e.stopPropagation();
+  filterStatus = b.getAttribute('data-v');
+  if (filterStatus === '__todo__') {
+    // 弹出 To-do 输入面板，不立刻关闭；等输入或点外部再收起
+    document.getElementById('filterMenu').classList.remove('show');
+    document.getElementById('todoFilterPop').classList.add('show');
+  } else {
+    todoFilterText = ''; todoEmptyOnly = false; todoExclude = false;
+    document.getElementById('todoFilterInput').value = '';
+    document.getElementById('todoEmptyBtn').classList.remove('active');
+    document.getElementById('todoModeIn').classList.add('active');
+    document.getElementById('todoModeOut').classList.remove('active');
+    document.getElementById('todoFilterPop').classList.remove('show');
+  }
+  refreshFilterBtn();
+  syncFilterMenu();
+  renderAll();
+});
+// To-do 筛选面板：输入文字实时包含匹配；筛空切换
+document.getElementById('todoFilterPop').addEventListener('click', function (e) { e.stopPropagation(); });
+document.getElementById('todoFilterInput').addEventListener('input', function (e) {
+  todoFilterText = e.target.value.trim();
+  if (todoFilterText) {
+    todoEmptyOnly = false;
+    document.getElementById('todoEmptyBtn').classList.remove('active');
+  }
+  refreshFilterBtn(); renderAll();
+});
+document.getElementById('todoEmptyBtn').addEventListener('click', function (e) {
+  e.stopPropagation();
+  todoEmptyOnly = !todoEmptyOnly;
+  if (todoEmptyOnly) {
+    todoFilterText = '';
+    document.getElementById('todoFilterInput').value = '';
+  }
+  this.classList.toggle('active', todoEmptyOnly);
+  refreshFilterBtn(); renderAll();
+});
+document.getElementById('todoModeIn').addEventListener('click', function (e) {
+  e.stopPropagation();
+  todoExclude = false;
+  this.classList.add('active');
+  document.getElementById('todoModeOut').classList.remove('active');
+  refreshFilterBtn(); renderAll();
+});
+document.getElementById('todoModeOut').addEventListener('click', function (e) {
+  e.stopPropagation();
+  todoExclude = true;
+  todoEmptyOnly = false;
+  document.getElementById('todoEmptyBtn').classList.remove('active');
+  this.classList.add('active');
+  document.getElementById('todoModeIn').classList.remove('active');
+  refreshFilterBtn(); renderAll();
+});
+// 匹配：按活动名多选筛选，输入部分名称即可找到候选，逗号分隔可查多个
+function splitNames(s) {
+  return String(s || '').split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+}
+function renderPreciseList() {
+  var terms = splitNames(document.getElementById('preciseSearch').value);
+  var list = state.activities.filter(function (a) {
+    if (!terms.length) return true;
+    return terms.some(function (t) { return a.name.indexOf(t) >= 0; });
+  });
+  document.getElementById('preciseList').innerHTML = list.length ? list.map(function (a) {
+    return '<label title="' + esc(a.name) + '"><input type="checkbox" data-name="' + esc(a.name) + '"' +
+      (selectedNames.indexOf(a.name) >= 0 ? ' checked' : '') + '><span>' + esc(a.name) + '</span></label>';
+  }).join('') : '<div class="precise-empty">没有匹配的活动</div>';
+  document.getElementById('preciseSelected').innerHTML = selectedNames.length ? selectedNames.map(function (n) {
+    return '<div class="precise-item" title="' + esc(n) + '"><span>' + esc(n) + '</span><button type="button" data-rm="' + esc(n) + '" title="移除">×</button></div>';
+  }).join('') : '<div class="precise-empty">未选择活动</div>';
+  document.getElementById('preciseCount').textContent = '已选 ' + selectedNames.length + ' 个';
+  document.getElementById('btnPrecise').textContent = '匹配' + (selectedNames.length ? '（' + selectedNames.length + '）' : '');
+}
+document.getElementById('btnPrecise').addEventListener('click', function (e) {
+  e.stopPropagation();
+  var p = document.getElementById('precisePanel');
+  var opening = !p.classList.contains('show');
+  p.classList.toggle('show');
+  if (opening) renderPreciseList();
+});
+document.getElementById('precisePanel').addEventListener('click', function (e) {
+  e.stopPropagation();
+  var cb = e.target.closest('input[type="checkbox"][data-name]');
+  if (cb) {
+    var n = cb.getAttribute('data-name'), i = selectedNames.indexOf(n);
+    if (cb.checked && i < 0) selectedNames.push(n);
+    else if (!cb.checked && i >= 0) selectedNames.splice(i, 1);
+    renderPreciseList(); renderAll(); return;
+  }
+  var rm = e.target.closest('button[data-rm]');
+  if (rm) {
+    var n2 = rm.getAttribute('data-rm');
+    selectedNames = selectedNames.filter(function (x) { return x !== n2; });
+    renderPreciseList(); renderAll(); return;
+  }
+  if (e.target.closest('#preciseClear')) { selectedNames = []; renderPreciseList(); renderAll(); }
+});
+document.getElementById('preciseSearch').addEventListener('input', renderPreciseList);
+
+document.addEventListener('click', function () {
+  document.getElementById('filterMenu').classList.remove('show');
+  document.getElementById('precisePanel').classList.remove('show');
+  document.getElementById('todoFilterPop').classList.remove('show');
+});
+
+document.getElementById('search').addEventListener('input', renderAll);
+document.getElementById('btnSortDate').addEventListener('click', function () {
+  sortDir = sortDir === 0 ? 1 : (sortDir === 1 ? -1 : 0);
+  this.textContent = sortDir === 1 ? '↑' : (sortDir === -1 ? '↓' : '↕');
+  this.classList.toggle('active', !!sortDir);
+  this.title = sortDir === 1 ? '当前升序，点击切降序' : (sortDir === -1 ? '当前降序，点击取消排序' : '按日期排序');
+  renderAll();
+});
+document.getElementById('btnAdd').addEventListener('click', function () { openModal(null); });
+document.getElementById('btnBatchToggle').addEventListener('click', function () {
+  var box = document.getElementById('batchBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  if (box.style.display === 'block') document.getElementById('batchText').focus();
+});
+document.getElementById('btnBatchClear').addEventListener('click', function () { document.getElementById('batchText').value = ''; });
+document.getElementById('btnBatchSave').addEventListener('click', function () {
+  var lines = document.getElementById('batchText').value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (!lines.length) { toast('请先粘贴内容'); return; }
+  var added = 0, updated = 0, repaired = 0;
+  lines.forEach(function (line) {
+    var sp = splitBatchLine(line), name = sp.name, info = sp.info;
+    if (!name) return;
+    var p = info ? parseRecognize(info) : null;
+    // 先按干净活动名找；找不到时，再看是不是之前整行粘错留下的脏数据
+    var a = state.activities.filter(function (x) { return x.name === name; })[0];
+    var dirty = a ? null : state.activities.filter(function (x) {
+      return x.name === line || (x.name.indexOf(name) === 0 && splitBatchLine(x.name).name === name);
+    })[0];
+    if (dirty) { dirty.name = name; a = dirty; repaired++; }
+    if (!a) { a = { id: uid(), name: name, records: [] }; state.activities.push(a); added++; }
+    else if (!dirty) updated++;
+    if (p) {
+      var r = a.records.length ? a.records[a.records.length - 1] : emptyRec();
+      if (p.date) r.date = p.date;
+      if (p.time) r.time = p.time;
+      if (p.status) r.status = p.status;
+      if (p.copy) r.copy = p.copy;
+      if (!a.records.length) a.records.push(r);
+    }
+  });
+  // 修复后可能出现同名，做一次合并
+  var byName = {}, merged = [];
+  state.activities.forEach(function (a) {
+    if (byName[a.name]) {
+      var t = byName[a.name];
+      a.records.forEach(function (r) {
+        if (!t.records.some(function (x) { return x.copy === r.copy && x.date === r.date; })) t.records.push(r);
+      });
+    } else { byName[a.name] = a; merged.push(a); }
+  });
+  state.activities = merged;
+  save(); renderAll();
+  document.getElementById('batchText').value = '';
+  toast('新增 ' + added + ' · 更新 ' + updated + ' · 修复 ' + repaired);
+});
+
+document.getElementById('f_recognize').addEventListener('input', function () {
+  var p = parseRecognize(this.value);
+  if (!p) return;
+  var recs = collectRecs();
+  var idx = recs.length - 1;
+  if (idx < 0) { recs.push(emptyRec()); idx = 0; }
+  var r = recs[idx];
+  if (p.date) r.date = p.date;
+  if (p.time) r.time = p.time;
+  if (p.status) r.status = p.status;
+  r.copy = p.copy;
+  renderRecs(recs);
+});
+document.getElementById('btnAddRec').addEventListener('click', function () {
+  var recs = collectRecs(); recs.push(emptyRec()); renderRecs(recs);
+});
+document.getElementById('recList').addEventListener('click', function (e) {
+  var btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  var i = Number(btn.dataset.i);
+  if (btn.dataset.act === 'delrec') {
+    var recs = collectRecs(); recs.splice(i, 1);
+    if (!recs.length) recs = [emptyRec()];
+    renderRecs(recs);
+  } else if (btn.dataset.act === 'quick') {
+    var rec = document.querySelector('#recList .rec[data-i="' + i + '"]');
+    if (!rec) return;
+    var f = rec.querySelector('.r-status');
+    f.value = f.value.trim() ? f.value.trim() + ' ' + btn.dataset.word : btn.dataset.word;
+    f.focus();
+  }
+});
+document.getElementById('btnClose').addEventListener('click', closeModal);
+document.getElementById('btnCancel').addEventListener('click', closeModal);
+document.getElementById('mask').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+document.getElementById('btnSave').addEventListener('click', function () {
+  var name = document.getElementById('f_name').value.trim();
+  if (!name) { toast('请填写活动名称'); return; }
+  var recs = collectRecs().filter(function (r) { return r.date || r.time || r.status || r.copy; });
+  if (curId) {
+    var a = findAct(curId);
+    if (a) { a.name = name; a.records = recs; }
+  } else {
+    state.activities.push({ id: uid(), name: name, records: recs });
+  }
+  save(); closeModal(); renderAll(); toast('已保存');
+});
+
+document.getElementById('btnSaveFile').addEventListener('click', function () {
+  var payload = JSON.stringify({ activities: state.activities, memo: state.memo }).replace(/</g, '\\u003c');
+  // 用副本导出，避免把当前打开中的弹层/浮层状态烤进文件
+  var clone = document.documentElement.cloneNode(true);
+  ['mask', 'filterMenu', 'todoFilterPop', 'precisePanel', 'toast'].forEach(function (id) {
+    var n = clone.querySelector('#' + id);
+    if (n) n.classList.remove('show');
+  });
+  var src = clone.outerHTML;
+  var re = /(<script type="application\/json" id="embeddedData">)[\s\S]*?(<\/script>)/;
+  if (re.test(src)) {
+    src = src.replace(re, function (m, a, b) { return a + payload + b; });
+  } else {
+    src = src.replace('</body>', '<script type="application/json" id="embeddedData">' + payload + '<\/script></body>');
+  }
+  var blob = new Blob(['<!DOCTYPE html>\n' + src], { type: 'text/html;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = '今天你复制粘贴了吗_含数据.html'; a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  toast('已生成含数据的文件，以后打开这个文件即可');
+});
+document.getElementById('btnExport').addEventListener('click', function () {
+  var d = new Date();
+  var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  var blob = new Blob([JSON.stringify({ activities: state.activities, memo: state.memo }, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = '活动信息库_' + ymd + '.json'; a.click();
+  URL.revokeObjectURL(url);
+  toast('已导出');
+});
+document.getElementById('btnImport').addEventListener('click', function () { document.getElementById('fileImport').click(); });
+document.getElementById('fileImport').addEventListener('change', function (e) {
+  var f = e.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var o = JSON.parse(reader.result);
+      var arr = Array.isArray(o) ? o : (o.activities || []);
+      if (!Array.isArray(arr)) throw new Error('格式错误');
+      state.memo = String(o.memo || '');
+      document.getElementById('memoText').value = state.memo;
+      state.activities = arr.map(function (a) {
+        return {
+          id: a.id || uid(), name: String(a.name || ''), todo: String(a.todo || ''),
+          records: (a.records || []).map(function (r) {
+            return { id: r.id || uid(), date: normLabel(r.date), time: String(r.time || ''), status: String(r.status || ''), copy: String(r.copy || ''), created: r.created || Date.now() };
+          })
+        };
+      }).filter(function (a) { return a.name; });
+      save(); renderAll(); toast('已导入 ' + state.activities.length + ' 个活动');
+    } catch (err) { toast('导入失败：' + err.message); }
+  };
+  reader.readAsText(f);
+  e.target.value = '';
+});
+
+load();
+
+// 启动自检：把「整行粘成活动名」的脏数据自动拆回活动名 + 开票信息（只动没有任何记录的活动，避免误伤正常数据）
+(function repairOnLoad() {
+  var fixed = 0;
+  // 旧状态词统一成三种标准状态，并按新规则重算总结
+  state.activities.forEach(function (a) {
+    (a.records || []).forEach(function (r, ri) {
+      var ns = normStatus(r.status);
+      if (ns !== r.status) { r.status = ns; fixed++; }
+      var nd = normLabel(r.date);
+      if (nd !== r.date) { r.date = nd; fixed++; }
+      var sc = genSummary(r.date, r.time, ns, ri + 1);
+      if (r.copy !== sc) { r.copy = sc; fixed++; }
+    });
+  });
+  state.activities.forEach(function (a) {
+    if (a.records && a.records.length) return;
+    var sp = splitBatchLine(a.name);
+    if (!sp.info) return;
+    var p = parseRecognize(sp.info);
+    if (!p) return;
+    a.name = sp.name;
+    a.records.push({
+      id: uid(),
+      date: p.date, time: p.time,
+      status: p.status || '',
+      copy: p.copy || genCopy(p.date, p.time, p.status, a.records.length),
+      created: Date.now()
+    });
+    fixed++;
+  });
+  if (fixed) {
+    var byName = {}, merged = [];
+    state.activities.forEach(function (a) {
+      if (byName[a.name]) {
+        var t = byName[a.name];
+        a.records.forEach(function (r) {
+          if (!t.records.some(function (x) { return x.copy === r.copy && x.date === r.date; })) t.records.push(r);
+        });
+      } else { byName[a.name] = a; merged.push(a); }
+    });
+    state.activities = merged;
+    save();
+    setTimeout(function () { toast('已自动修复 ' + fixed + ' 条导入数据'); }, 300);
+  }
+})();
+
+// 备忘录：回填 + 输入自动保存
+document.getElementById('memoText').value = state.memo;
+var memoSaveTimer = null;
+document.getElementById('memoText').addEventListener('input', function (e) {
+  state.memo = e.target.value;
+  var st = document.getElementById('memoStatus');
+  st.textContent = '保存中…';
+  clearTimeout(memoSaveTimer);
+  memoSaveTimer = setTimeout(function () { save(); st.textContent = '已自动保存'; }, 300);
+});
+
+renderPreciseList();
+renderAll();
+tickCountdown();
+setInterval(tickCountdown, 1000);
+</script>
+</body>
+</html>
