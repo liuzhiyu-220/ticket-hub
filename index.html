@@ -55,7 +55,7 @@ td.dc { text-align: center; font-size: 12px; color: var(--muted); white-space: n
 td.dc.today { color: var(--red); font-weight: 600; }
 td.dc.past { color: var(--light); }
 td.dc.st-lack { color: #c2410c; font-weight: 600; }
-td.dc.st-wait { color: var(--muted); }
+td.dc.st-wait { color: var(--primary); }
 .cd-cell { font-variant-numeric: tabular-nums; }
 .cd-cell.pick { cursor: pointer; }
 .cd-cell.pick:hover { text-decoration: underline dotted; }
@@ -63,7 +63,8 @@ td.dc.st-wait { color: var(--muted); }
 .cd-cell.st-ok { color: #15803d; font-weight: 600; }
 .cd-cell.st-lack { color: #c2410c; font-weight: 600; }
 .cd-cell.st-sold { color: var(--red); font-weight: 600; }
-.cd-cell.st-wait { color: var(--muted); font-weight: 600; }
+.cd-cell.st-wait { color: var(--primary); font-weight: 600; }
+.cd-cell.st-ended { color: var(--muted); font-weight: 600; }
 /* 开抢了：红底铺满整个单元格 + 闪烁，单独强调。闪烁只作用于背景层，避免影响弹出的状态菜单 */
 tr.row-live td.cd-holder { z-index: 5; }
 tr.row-live td.cd-holder::before { content: ''; position: absolute; inset: 0; background: var(--red); animation: cdPulse 1s ease-in-out infinite; pointer-events: none; }
@@ -74,6 +75,8 @@ tr.row-sold td { background: #fef2f2; }
 tr.row-wait td { background: #f7f8fa; }
 tr.row-live td { background: #fef2f2; }
 tr.row-live td.name { font-weight: 600; color: var(--red); }
+tr.row-ended td { background: #f7f8fa; }
+tr.row-ended td.name { color: var(--muted); }
 @keyframes cdPulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
 .status-picker { position: absolute; z-index: 30; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 7px; width: 208px; display: flex; flex-wrap: wrap; gap: 5px; top: calc(100% - 4px); left: 50%; transform: translateX(-50%); }
 .status-picker button { padding: 3px 8px; font-size: 12px; }
@@ -256,12 +259,13 @@ tr.row-live td.name:hover { color: var(--red); }
 <script>
 var STORAGE_KEY = 'ticket-info-hub-v1';
 var SNAPSHOT_KEY = 'ticket-info-hub-v1-snapshot'; // 记录已读过的内嵌快照，避免本地修改被旧快照反复覆盖
-var QUICK_WORDS = ['还有余票', '缺票登记', '暂未开售'];
-// 旧状态词归一化映射：只保留上面三个状态
+var QUICK_WORDS = ['还有余票', '缺票登记', '暂未开售', '演出结束'];
+// 状态词归一化映射：统一成 QUICK_WORDS 四个状态
 var STATUS_ALIAS = {
   '还有余票': '还有余票', '有余票': '还有余票', '可预定': '还有余票', '有票': '还有余票',
   '缺票登记': '缺票登记', '已售罄': '缺票登记', '售罄': '缺票登记', '缺票': '缺票登记',
-  '暂未开售': '暂未开售', '未开售': '暂未开售', '未预售': '暂未开售'
+  '暂未开售': '暂未开售', '未开售': '暂未开售', '未预售': '暂未开售',
+  '演出结束': '演出结束', '已结束': '演出结束', '演出已结束': '演出结束'
 };
 function normStatus(s) {
   s = String(s || '').trim();
@@ -323,7 +327,7 @@ function parseRecognize(text) {
   if (dm) d = Number(dm[2]) + '.' + Number(dm[3]);
   var tm = s.match(/(\d{1,2})\s*:\s*(\d{2})/);
   if (tm) t = String(tm[1]).padStart(2, '0') + ':' + tm[2];
-  // 识别文本里的售卖状态词（开售/开票不算状态），统一归一化为三种标准状态
+  // 识别文本里的售卖状态词（开售/开票不算状态），统一归一化为四种标准状态
   var found = [];
   Object.keys(STATUS_ALIAS).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) {
     if (s.indexOf(w) >= 0) {
@@ -357,7 +361,7 @@ function saleWord(n) {
   else cn = digits[Math.floor(i / 10)] + '十' + (i % 10 ? digits[i % 10] : '');
   return cn + '开';
 }
-// 总结：三种标准状态直接用状态词；否则按「日期 时间 + 第几次开售」拼（第2次起用「二开」等）
+// 总结：四种标准状态直接用状态词；否则按「日期 时间 + 第几次开售」拼（第2次起用「二开」等）
 function genSummary(date, time, status, nth) {
   var d = String(date || '').trim(), t = String(time || '').trim(), s = String(status || '').trim();
   if (QUICK_WORDS.indexOf(s) >= 0) return s;
@@ -401,6 +405,48 @@ function targetTs(date, time) {
   if ((target - now) / 86400000 < -180) target = new Date(y + 1, mo - 1, d, hh, mm, 0);
   return target.getTime();
 }
+// 活动名开头数字 = 演出日期：261225 或 261225-270102（年份按 20YY）
+function parseShowDateRange(name) {
+  var s = String(name || '').trim();
+  var m = s.match(/^(\d{6})(?:\s*[-~～—至到/]\s*(\d{6}|\d{4}))?/);
+  if (!m) return null;
+  function parse6(v, y) {
+    var mo = Number(v.slice(2, 4)), d = Number(v.slice(4, 6));
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    var t = new Date(y, mo - 1, d);
+    if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+    return t;
+  }
+  var start = parse6(m[1], 2000 + Number(m[1].slice(0, 2)));
+  if (!start) return null;
+  var end = start;
+  if (m[2]) {
+    if (m[2].length === 6) end = parse6(m[2], 2000 + Number(m[2].slice(0, 2)));
+    else {
+      // 区间末尾允许只写 MMDD（如 261225-0102），月份比起始月小则算次年
+      var mo = Number(m[2].slice(0, 2)), d = Number(m[2].slice(2, 4));
+      var y = start.getFullYear() + (mo < start.getMonth() + 1 ? 1 : 0);
+      var t = new Date(y, mo - 1, d);
+      end = (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d) ? t : null;
+    }
+    if (!end) return null;
+  }
+  return { start: start, end: end > start ? end : start };
+}
+// 演出结束：过了演出日期（区间以较晚那天为准）后的次日零点起算
+function isShowEnded(name) {
+  var r = parseShowDateRange(name);
+  if (!r) return false;
+  var now = new Date();
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return today > r.end;
+}
+// 有效状态：演出已结束则直接是「演出结束」（覆盖原状态），否则取最新记录状态
+function effectiveStatus(a) {
+  if (isShowEnded(a.name)) return '演出结束';
+  var r = latestRec(a);
+  return r ? normStatus(r.status) : '';
+}
 function fmtCountdown(ts) {
   var diff = ts - Date.now();
   // 进入最后 1 分钟才切到「开抢了」红底闪烁状态
@@ -413,8 +459,11 @@ function fmtCountdown(ts) {
   var text = (days ? days + '天 ' : '') + p2(hh) + ':' + p2(mm) + ':' + p2(ss);
   return { text: text, cls: diff < 3600000 ? 'near' : '', row: false };
 }
-// 每秒刷新倒计时单元格，不重绘整表，避免打断编辑
+// 每秒刷新倒计时单元格，不重绘整表，避免打断编辑；跨天时重绘以刷新「演出结束」
+var lastDay = new Date().toDateString();
 function tickCountdown() {
+  var today = new Date().toDateString();
+  if (today !== lastDay) { lastDay = today; renderAll(); }
   var cells = document.querySelectorAll('#actBody .cd-cell[data-ts]');
   if (!cells.length) return;
   Array.prototype.forEach.call(cells, function (c) {
@@ -503,7 +552,7 @@ function renderAll() {
     if (selectedNames.length && selectedNames.indexOf(a.name) < 0) return false;
     if (!filterStatus) return true;
     var rr = latestRec(a);
-    var st = rr ? normStatus(rr.status) : '';
+    var st = effectiveStatus(a);
     if (filterStatus === '__countdown__') {
       if (st) return false;
       return rr ? !!targetTs(rr.date, rr.time) : false;
@@ -534,10 +583,14 @@ function renderAll() {
     var d = r ? r.date : '', t = r ? r.time : '';
     var left = daysLeft(d);
     var ts = targetTs(d, t);
-    var summary = r ? genSummary(r.date, r.time, r.status, (a.records || []).length) : '';
-    var st = r ? String(r.status || '').trim() : '';
+    var st = effectiveStatus(a);
+    var summary = st === '演出结束' ? '演出结束' : (r ? genSummary(r.date, r.time, r.status, (a.records || []).length) : '');
     var stCls = '', rowCls = '', cdText = '—', cdAttrs = '', cdCls = '';
-    if (st) {
+    if (st === '演出结束') {
+      // 演出结束作为独立状态：状态和总结都显示「演出结束」，不改动已存原状态；整行淡灰
+      stCls = 'st-ended'; rowCls = 'row-ended';
+      cdText = st; cdCls = stCls;
+    } else if (st) {
       // 有状态：统一显示在状态列，日期/时间列照常显示，不再互相占用
       if (/缺票|售罄/.test(st)) { stCls = 'st-lack'; rowCls = 'row-lack'; }
       else if (/暂未开售|未开售|未预售/.test(st)) { stCls = 'st-wait'; rowCls = 'row-wait'; }
@@ -707,6 +760,7 @@ var FILTER_OPTIONS = [
   { v: '暂未开售', label: '暂未开售' },
   { v: '缺票登记', label: '缺票登记' },
   { v: '还有余票', label: '还有余票' },
+  { v: '演出结束', label: '演出结束' },
   { v: '__countdown__', label: '倒计时（含开抢了）' },
   { v: '__todo__', label: 'To-do' }
 ];
@@ -1016,7 +1070,7 @@ load();
 // 启动自检：把「整行粘成活动名」的脏数据自动拆回活动名 + 开票信息（只动没有任何记录的活动，避免误伤正常数据）
 (function repairOnLoad() {
   var fixed = 0;
-  // 旧状态词统一成三种标准状态，并按新规则重算总结
+  // 旧状态词统一成四种标准状态，并按新规则重算总结
   state.activities.forEach(function (a) {
     (a.records || []).forEach(function (r, ri) {
       var ns = normStatus(r.status);
